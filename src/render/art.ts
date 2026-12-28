@@ -49,7 +49,7 @@ export const ART: Record<string, { id: string; hue?: number }> = {
   knight: { id: 'warrior', hue: 200 },
   mage: { id: 'mage' },
   wizard: { id: 'mage', hue: 70 },
-  priest: { id: 'mage', hue: 175 },
+  priest: { id: 'priest' },
   bishop: { id: 'mage', hue: 140 },
   archer: { id: 'ranger' },
   ranger: { id: 'ranger', hue: 260 },

@@ -75,7 +75,8 @@ Design rules for refactoring:
 | Class / mob | Art | Notes |
 |---|---|---|
 | Warrior / Knight | `warrior` | Knight = hue shift; Cleave plays `heavy-strike`, Shield Wall plays `shield-bash` |
-| Mage / Wizard / Priest / Bishop | `mage` | priest & bishop are hue-shifted mages until they get their own art |
+| Mage / Wizard / Bishop | `mage` | bishop is a hue-shifted mage until it gets its own art |
+| Priest | `priest` | attack and Heal both play `cast_heal` |
 | Archer / Ranger | `ranger` | Ranger = hue shift |
 | Monsters | slime, wolf, orc, skeleton, wraith, troll; elites draugr, jotunn, drake | |
 
