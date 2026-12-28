@@ -29,6 +29,8 @@ export interface ArtSet {
   extra: Record<string, Clip>
   /** opaque height of the still, art px */
   visible: number
+  /** opaque width of the still, art px */
+  width: number
   /** art px → world units */
   scale: number
 }
@@ -160,6 +162,18 @@ function bounds(c: HTMLCanvasElement) {
   return bottom < 0 ? { top: 0, bottom: c.height - 1 } : { top, bottom }
 }
 
+function opaqueWidth(c: HTMLCanvasElement) {
+  const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+  let left = c.width, right = -1
+  for (let i = 3; i < d.length; i += 4) {
+    if (!d[i]) continue
+    const x = ((i - 3) / 4) % c.width
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+  }
+  return right < 0 ? c.width : right + 1 - left
+}
+
 function makeClip(frames: HTMLCanvasElement[]): Clip {
   return { frames, flash: frames.map(silhouette), foot: bounds(frames[0]!).bottom + 1 }
 }
@@ -202,7 +216,7 @@ function buildSet(classId: string, raw: RawSet, hue?: number): ArtSet {
   const still = makeClip(tint(raw.still))
   const { top, bottom } = bounds(still.frames[0]!)
   const visible = bottom + 1 - top
-  return { still, anims, extra, visible, scale: (MOB_HEIGHT[id] ?? HERO_HEIGHT) / visible }
+  return { still, anims, extra, visible, width: opaqueWidth(still.frames[0]!), scale: (MOB_HEIGHT[id] ?? HERO_HEIGHT) / visible }
 }
 
 let loading: Promise<void> | null = null
