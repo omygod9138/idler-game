@@ -83,6 +83,27 @@ Design rules for refactoring:
 
 New art: drop a PixelLab export into `src/assets/sprites/<id>/` and add `classId → { id, hue? }` in `render/art.ts`.
 
+### Art generator (PixelLab API, free quota only)
+
+`tools/pixellab/` makes new character art through the PixelLab API and writes it in the same
+`src/assets/sprites/<id>/` layout as the exports above. Needs Node 22.6+ and `PIXELLAB_TOKEN=...` in `.env.local` (gitignored).
+
+```bash
+npm run art -- balance            # show your PixelLab balance (no generation)
+npm run art -- plan --id priest   # steps and estimated generations (no API call)
+npm run art -- run --id priest    # generate; stops by itself, see below
+```
+
+- **Manifest**: `tools/pixellab/manifest.ts` (one entry per art id; clip names must match `ROLES` in `render/art.ts`).
+- **Free daily generations**: calls go through PixelLab's MCP server. The REST API refuses the daily generations (402).
+- **Hard stops before every call**: a paid balance or a paid plan on the account, free generations left < next step, or more than `--max` (default 5) generations in one run.
+  After every call the balance is read again and the run aborts if the paid balance moved.
+- **Check the still**: the first run stops after the east still. Replace the file if it needs a fix (for example a missing weapon), then run again for the clips.
+- **Resume**: progress and submitted job ids are saved in `tools/pixellab/.state/<id>.json`; run again when free generations are available. A job that was already submitted is collected, not paid for again. `spend.log` there records real usage per step.
+- **Cost**: about 6 generations per unit at 64px (character 2, four clips 1 each).
+- **Behind an HTTP proxy** (for example a Claude Code cloud session): set `NODE_USE_ENV_PROXY=1` (Node 22.21+).
+- **After a unit is done**: add `<id>: { id: '<id>' }` to `ART` in `render/art.ts` and the id to `ALL` in `anim-preview.html`.
+
 ## Not yet in prototype (reference game has them)
 Rank III–V classes (21 sub-classes / 91 roles), enchanting, combat styles, followers' unique
 styles, Exploration Post, shop/auction, taskbar "desktop companion" window, Idle/Immersive toggle.

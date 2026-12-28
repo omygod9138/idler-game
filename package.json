@@ -7,7 +7,9 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "art": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/pixellab/generate.ts",
+    "typecheck:tools": "tsc -p tools/pixellab"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "^5.3.0",
