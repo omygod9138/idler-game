@@ -21,17 +21,20 @@ export interface ArtSpec {
   clips: ClipSpec[]
 }
 
-/** Same look as the warrior, mage and archer exports (64x64, side view, black outline). */
+/**
+ * Same look as the warrior, mage and archer exports (64x64, side view, black outline).
+ * No direction here: create-character-v3 draws a south-facing sprite first, then rotates it to east.
+ */
 export const SHARED_STYLE =
-  'chibi, 3 heads tall, side view facing right (east), full body, centered, feet on the bottom of the canvas, ' +
+  'chibi, 3 heads tall, full body, centered, feet on the bottom of the canvas, ' +
   'single color black outline, basic shading, medium detail, transparent background, no text'
 
 /**
- * Estimated generations per call. Checked against the PixelLab MCP docs (Dec 2026):
- * standard character = 1 generation; v3 text animation at 64px, 8 frames = 1 generation.
+ * Estimated generations per call at 64px. create-character-v3 from text = 1 + ceil(64*64*8 / 65536) = 2
+ * (PixelLab API docs, Dec 2026); v3 text animation, 8 frames = 1 (MCP docs, Dec 2026).
  * The script logs the real balance change after every call, so correct these after the first run.
  */
-export const COST = { createCharacter: 1, animate: 1 } as const
+export const COST = { createCharacter: 2, animate: 1 } as const
 
 export const ART: ArtSpec[] = [
   {

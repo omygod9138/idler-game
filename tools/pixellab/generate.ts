@@ -7,6 +7,7 @@
 // Needs PIXELLAB_TOKEN in the environment or in .env.local (gitignored).
 // Writes src/assets/sprites/<id>/Idle/... and metadata.json in the shape src/render/art.ts loads.
 // Progress is saved in tools/pixellab/.state/<id>.json, so a stopped run continues the next day.
+// Ids of submitted jobs are saved too: an interrupted run collects the paid result, it does not submit again.
 //
 // Hard stops (checked before EVERY generation call):
 //   - the account shows any paid credit balance  -> refuse to run (a call could draw on it)
@@ -17,6 +18,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { inflateRawSync } from 'node:zlib'
 import { ART, COST, SHARED_STYLE, type ArtSpec } from './manifest.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -50,16 +52,47 @@ function loadToken(): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-async function api(method: 'GET' | 'POST', path: string, body?: unknown): Promise<any> {
+class HttpError extends Stop {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Buffer> {
   const res = await fetch(BASE_URL + path, {
     method,
     headers: { Authorization: `Bearer ${loadToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
-  const text = await res.text()
+  const data = Buffer.from(await res.arrayBuffer())
   if (res.status === 402) throw new Stop(`PixelLab answered 402 (payment required) on ${path}. Free quota is used up. Stopped.`)
-  if (!res.ok) throw new Stop(`PixelLab ${method} ${path} failed: HTTP ${res.status} ${text.slice(0, 500)}`)
+  if (!res.ok) throw new HttpError(res.status, `PixelLab ${method} ${path} failed: HTTP ${res.status} ${data.toString('utf8').slice(0, 500)}`)
+  return data
+}
+
+async function api(method: 'GET' | 'POST', path: string, body?: unknown): Promise<any> {
+  const text = (await request(method, path, body)).toString('utf8')
   return text ? JSON.parse(text) : {}
+}
+
+/** Read one file from a zip archive (stored or deflated entries). */
+function unzipFile(zip: Buffer, match: RegExp): Buffer | undefined {
+  const end = zip.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'))
+  if (end < 0) throw new Stop('The character export is not a zip file.')
+  let at = zip.readUInt32LE(end + 16)
+  for (let n = zip.readUInt16LE(end + 10); n > 0; n--) {
+    const nameLen = zip.readUInt16LE(at + 28)
+    if (match.test(zip.toString('utf8', at + 46, at + 46 + nameLen))) {
+      const local = zip.readUInt32LE(at + 42)
+      const from = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28)
+      const data = zip.subarray(from, from + zip.readUInt32LE(at + 20))
+      return zip.readUInt16LE(at + 10) === 8 ? inflateRawSync(data) : data
+    }
+    at += 46 + nameLen + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32)
+  }
+  return undefined
 }
 
 // ---------- balance ----------
@@ -89,7 +122,7 @@ async function readBalance(): Promise<Balance> {
   const raw = await api('GET', '/balance')
   return {
     raw,
-    // Field names are not in the public docs. Override with PIXELLAB_FREE_PATH / PIXELLAB_PAID_PATH (dotted paths).
+    // Answer: { credits: { usd }, subscription: { generations, total } }; `generations` = remaining. Override with PIXELLAB_FREE_PATH / PIXELLAB_PAID_PATH (dotted paths).
     free: findNumber(raw, /generation(?!.*used)/i, process.env.PIXELLAB_FREE_PATH),
     paid: findNumber(raw, /usd|credit|dollar/i, process.env.PIXELLAB_PAID_PATH),
   }
@@ -106,13 +139,19 @@ function checkBalance(b: Balance, nextCost: number) {
     throw new Stop(`Your account shows a paid balance (${b.paid}). This script runs only on free generations. Stopped.`)
   }
   if (b.free < nextCost) {
-    throw new Stop(`Free generations left: ${b.free}. Next step needs ${nextCost}. Stopped; run again when the daily quota refills.`)
+    throw new Stop(`Free generations left: ${b.free}. Next step needs ${nextCost}. Stopped; run again when more free generations are available.`)
   }
 }
 
 // ---------- state + files ----------
 
-interface State { still?: string; clips: Record<string, string[]>; spent: number }
+interface State {
+  still?: string
+  clips: Record<string, string[]>
+  spent: number
+  /** submitted, not collected yet: character id, or job id per clip */
+  pending?: { character?: string; clips?: Record<string, string> }
+}
 
 const statePath = (id: string) => join(STATE_DIR, `${id}.json`)
 function loadState(id: string): State {
@@ -154,56 +193,108 @@ function log(line: string) {
 
 // ---------- steps ----------
 
-interface Step { label: string; cost: number; done: (s: State) => boolean; run: (s: State) => Promise<void> }
+interface Step {
+  label: string
+  cost: number
+  done: (s: State) => boolean
+  /** already submitted: `run` only collects the result and costs nothing */
+  submitted: (s: State) => boolean
+  run: (s: State) => Promise<void>
+}
+
+/** Call `check` until it returns a value. */
+async function poll<T>(what: string, check: () => Promise<T | undefined>): Promise<T> {
+  const started = Date.now()
+  for (;;) {
+    const v = await check()
+    if (v !== undefined) return v
+    if (Date.now() - started > POLL_LIMIT_MS) throw new Stop(`${what} is still running after 10 minutes. Run again later to collect it.`)
+    await sleep(POLL_MS)
+  }
+}
 
 function steps(spec: ArtSpec): Step[] {
   const create: Step = {
     label: `${spec.id}: create character (east still)`,
     cost: COST.createCharacter,
     done: (s) => !!s.still,
+    submitted: (s) => !!s.pending?.character,
     run: async (s) => {
-      const r = await api('POST', '/create-character-with-4-directions', {
-        description: `${spec.description}, ${SHARED_STYLE}`,
-        image_size: { width: spec.size, height: spec.size },
-        view: 'side',
+      if (!s.pending?.character) {
+        const r = await api('POST', '/create-character-v3', {
+          name: spec.id,
+          description: `${spec.description}, ${SHARED_STYLE}`,
+          image_size: { width: spec.size, height: spec.size },
+          view: 'side',
+        })
+        if (!r?.character_id) throw new Stop(`No character_id in the answer: ${JSON.stringify(r).slice(0, 300)}`)
+        s.pending = { ...s.pending, character: r.character_id }
+        saveState(spec.id, s)
+      }
+      const id = s.pending!.character!
+      await poll(`Character ${id}`, async () => {
+        const c = await api('GET', `/characters/${id}`)
+        if (c.status === 'failed') {
+          delete s.pending!.character
+          saveState(spec.id, s)
+          throw new Stop(`Character ${id} failed. Run again to submit a new one.`)
+        }
+        return c.status === 'completed' ? true : undefined
       })
-      const east = r?.images?.east
-      if (!east) throw new Stop(`No east image in the answer: ${JSON.stringify(r).slice(0, 300)}`)
+      // The zip comes from the API host; rotation_urls point to a separate file host.
+      const east = unzipFile(await request('GET', `/characters/${id}/zip`), /(^|\/)rotations\/east\.png$/)
+      if (!east) throw new Stop(`No east image in the export of character ${id}.`)
       const rel = 'Idle/rotations/east.png'
-      writePng(rel, spec.id, pngBytes(east))
+      writePng(rel, spec.id, east)
       s.still = rel
+      delete s.pending!.character
     },
   }
   const clips: Step[] = spec.clips.map((c) => ({
     label: `${spec.id}: animate "${c.name}" (${c.frames} frames)`,
     cost: COST.animate,
     done: (s) => !!s.clips[c.name],
+    submitted: (s) => !!s.pending?.clips?.[c.name],
     run: async (s) => {
-      const first = readFileSync(join(SPRITES, spec.id, s.still!)).toString('base64')
-      const job = await api('POST', '/animate-with-text-v3', {
-        first_frame: { type: 'base64', base64: `data:image/png;base64,${first}` },
-        action: c.action,
-        frame_count: c.frames,
-      })
-      const id = job?.background_job_id
-      if (!id) throw new Stop(`No background_job_id in the answer: ${JSON.stringify(job).slice(0, 300)}`)
-      const started = Date.now()
-      for (;;) {
-        await sleep(POLL_MS)
-        const j = await api('GET', `/background-jobs/${id}`)
-        if (j.status === 'failed') throw new Stop(`Animation job failed: ${JSON.stringify(j.last_response?.detail ?? j).slice(0, 300)}`)
-        if (j.status === 'completed') {
-          const imgs: unknown[] = j.last_response?.images ?? []
-          if (!imgs.length) throw new Stop('Animation job finished with no frames.')
-          s.clips[c.name] = imgs.map((img, i) => {
-            const rel = `Idle/animations/${c.name}/east/frame_${String(i).padStart(3, '0')}.png`
-            writePng(rel, spec.id, pngBytes(img))
-            return rel
-          })
-          return
-        }
-        if (Date.now() - started > POLL_LIMIT_MS) throw new Stop(`Job ${id} still running after 10 minutes. Run again later to continue.`)
+      if (!s.pending?.clips?.[c.name]) {
+        const first = readFileSync(join(SPRITES, spec.id, s.still!)).toString('base64')
+        const job = await api('POST', '/animate-with-text-v3', {
+          first_frame: { type: 'base64', base64: first, format: 'png' },
+          action: c.action,
+          frame_count: c.frames,
+          no_background: true,
+        })
+        if (!job?.background_job_id) throw new Stop(`No background_job_id in the answer: ${JSON.stringify(job).slice(0, 300)}`)
+        s.pending = { ...s.pending, clips: { ...s.pending?.clips, [c.name]: job.background_job_id } }
+        saveState(spec.id, s)
       }
+      const id = s.pending!.clips![c.name]!
+      const forget = () => {
+        delete s.pending!.clips![c.name]
+        saveState(spec.id, s)
+      }
+      const imgs = await poll<unknown[]>(`Job ${id}`, async () => {
+        let j: any
+        try {
+          j = await api('GET', `/background-jobs/${id}`)
+        } catch (e) {
+          if (!(e instanceof HttpError) || e.status !== 404) throw e
+          forget()
+          throw new Stop(`PixelLab no longer has job ${id}. Run again to submit a new one.`)
+        }
+        if (j.status === 'failed') {
+          forget()
+          throw new Stop(`Animation job failed: ${JSON.stringify(j.last_response?.detail ?? j).slice(0, 300)}`)
+        }
+        return j.status === 'completed' ? (j.last_response?.images ?? []) : undefined
+      })
+      if (!imgs.length) throw new Stop(`Job ${id} finished with no frames.`)
+      s.clips[c.name] = imgs.map((img, i) => {
+        const rel = `Idle/animations/${c.name}/east/frame_${String(i).padStart(3, '0')}.png`
+        writePng(rel, spec.id, pngBytes(img))
+        return rel
+      })
+      delete s.pending!.clips![c.name]
     },
   }))
   return [create, ...clips]
@@ -246,14 +337,15 @@ async function cmdRun() {
   let spentThisRun = 0
   for (const st of steps(spec)) {
     if (st.done(s)) continue
-    if (spentThisRun + st.cost > max) throw new Stop(`Run limit reached (--max ${max}). Stopped before: ${st.label}`)
+    const cost = st.submitted(s) ? 0 : st.cost
+    if (spentThisRun + cost > max) throw new Stop(`Run limit reached (--max ${max}). Stopped before: ${st.label}`)
     const before = await readBalance()
-    checkBalance(before, st.cost)
+    if (cost > 0) checkBalance(before, cost)
     console.log(`→ ${st.label} (free left: ${before.free})`)
     await st.run(s)
     const after = await readBalance()
     const used = (before.free ?? 0) - (after.free ?? 0)
-    spentThisRun += Math.max(used, st.cost)
+    spentThisRun += Math.max(used, cost)
     s.spent += used
     saveState(spec.id, s)
     writeMetadata(spec, s)
