@@ -50,7 +50,7 @@ export const ART: Record<string, { id: string; hue?: number }> = {
   mage: { id: 'mage' },
   wizard: { id: 'mage', hue: 70 },
   priest: { id: 'priest' },
-  bishop: { id: 'mage', hue: 140 },
+  bishop: { id: 'bishop' },
   archer: { id: 'ranger' },
   ranger: { id: 'ranger', hue: 260 },
   slime: { id: 'slime' }, wolf: { id: 'wolf' }, orc: { id: 'orc' }, skeleton: { id: 'skeleton' },
