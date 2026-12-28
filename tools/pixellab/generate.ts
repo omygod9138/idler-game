@@ -10,9 +10,12 @@
 // Ids of submitted jobs are saved too: an interrupted run collects the paid result, it does not submit again.
 //
 // Hard stops (checked before EVERY generation call):
-//   - the account shows any paid credit balance  -> refuse to run (a call could draw on it)
+//   - the account shows any paid credit balance or a paid plan  -> refuse to run (a call could draw on it)
 //   - free generations left < cost of the next step
 //   - generations spent in this run + next step > --max (default 5)
+//   - a new still is saved -> stop, so a person checks it before the clips are made from it
+// Generations and the balance go through PixelLab's MCP server: only MCP can use the free daily
+// generations. REST (/v2) refuses them with 402, so it is used only to collect results.
 // After every call the balance is read again; if the paid balance moved, the run aborts.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
@@ -26,6 +29,7 @@ const ROOT = resolve(HERE, '../..')
 const SPRITES = join(ROOT, 'src/assets/sprites')
 const STATE_DIR = join(HERE, '.state')
 const BASE_URL = (process.env.PIXELLAB_BASE_URL ?? 'https://api.pixellab.ai/v2').replace(/\/$/, '')
+const MCP_URL = process.env.PIXELLAB_MCP_URL ?? 'https://api.pixellab.ai/mcp'
 const POLL_MS = Number(process.env.PIXELLAB_POLL_MS ?? 5000)
 const POLL_LIMIT_MS = 10 * 60 * 1000
 
@@ -60,20 +64,17 @@ class HttpError extends Stop {
   }
 }
 
-async function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Buffer> {
+async function request(path: string): Promise<Buffer> {
   const res = await fetch(BASE_URL + path, {
-    method,
-    headers: { Authorization: `Bearer ${loadToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: { Authorization: `Bearer ${loadToken()}` },
   })
   const data = Buffer.from(await res.arrayBuffer())
-  if (res.status === 402) throw new Stop(`PixelLab answered 402 (payment required) on ${path}. Free quota is used up. Stopped.`)
-  if (!res.ok) throw new HttpError(res.status, `PixelLab ${method} ${path} failed: HTTP ${res.status} ${data.toString('utf8').slice(0, 500)}`)
+  if (!res.ok) throw new HttpError(res.status, `PixelLab GET ${path} failed: HTTP ${res.status} ${data.toString('utf8').slice(0, 500)}`)
   return data
 }
 
-async function api(method: 'GET' | 'POST', path: string, body?: unknown): Promise<any> {
-  const text = (await request(method, path, body)).toString('utf8')
+async function api(path: string): Promise<any> {
+  const text = (await request(path)).toString('utf8')
   return text ? JSON.parse(text) : {}
 }
 
@@ -95,48 +96,77 @@ function unzipFile(zip: Buffer, match: RegExp): Buffer | undefined {
   return undefined
 }
 
-// ---------- balance ----------
+// ---------- MCP ----------
 
-interface Balance { free?: number; paid?: number; raw: unknown }
+let mcpSession: Promise<string | null> | undefined
 
-/** Find the first number whose key path matches `re` (or follows the dotted override path). */
-function findNumber(obj: unknown, re: RegExp, override?: string): number | undefined {
-  if (override) {
-    const v = override.split('.').reduce<any>((o, k) => (o == null ? o : o[k]), obj)
-    return typeof v === 'number' ? v : undefined
-  }
-  const walk = (o: unknown, path: string): number | undefined => {
-    if (typeof o === 'number' && re.test(path)) return o
-    if (o && typeof o === 'object') {
-      for (const [k, v] of Object.entries(o)) {
-        const n = walk(v, path ? `${path}.${k}` : k)
-        if (n !== undefined) return n
-      }
-    }
-    return undefined
-  }
-  return walk(obj, '')
+async function mcpPost(body: unknown, session: string | null): Promise<{ msg: any; session: string | null }> {
+  const res = await fetch(MCP_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${loadToken()}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      ...(session ? { 'mcp-session-id': session } : {}),
+    },
+    body: JSON.stringify(body),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new HttpError(res.status, `PixelLab MCP failed: HTTP ${res.status} ${text.slice(0, 500)}`)
+  // The answer is JSON, or server-sent events with the JSON-RPC response on a data line.
+  const lines = text.startsWith('{') ? [text] : text.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5))
+  const msg = lines.map((l) => JSON.parse(l)).find((m) => 'result' in m || 'error' in m)
+  return { msg, session: res.headers.get('mcp-session-id') }
 }
 
+/** Call one MCP tool and return its text answer. */
+async function mcp(tool: string, args: Record<string, unknown> = {}): Promise<string> {
+  mcpSession ??= (async () => {
+    const init = { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'art-generator', version: '1' } }
+    const { session } = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'initialize', params: init }, null)
+    await mcpPost({ jsonrpc: '2.0', method: 'notifications/initialized' }, session)
+    return session
+  })()
+  const { msg } = await mcpPost({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: tool, arguments: args } }, await mcpSession)
+  const text = (msg?.result?.content ?? []).map((c: any) => c.text ?? '').join('\n')
+  if (!msg?.result || msg.result.isError) throw new Stop(`PixelLab ${tool} failed: ${(text || JSON.stringify(msg)).slice(0, 500)}`)
+  return text
+}
+
+/** Read `key: <uuid>` from a tool answer. */
+function readId(text: string, key: string): string {
+  const m = text.match(new RegExp(`^${key}: ([0-9a-f-]{36})`, 'm'))
+  if (!m) throw new Stop(`No ${key} in the answer: ${text.slice(0, 300)}`)
+  return m[1]!
+}
+
+// ---------- balance ----------
+
+interface Balance { free?: number; paid?: number; plan: string; raw: string }
+
 async function readBalance(): Promise<Balance> {
-  const raw = await api('GET', '/balance')
+  const raw = await mcp('get_balance')
+  const num = (key: string) => {
+    const m = raw.match(new RegExp(`^${key}: \\$?([\\d.]+)`, 'm'))
+    return m ? Number(m[1]) : undefined
+  }
+  const trial = num('generations_remaining')
   return {
     raw,
-    // Answer: { credits: { usd }, subscription: { generations, total } }; `generations` = remaining. Override with PIXELLAB_FREE_PATH / PIXELLAB_PAID_PATH (dotted paths).
-    free: findNumber(raw, /generation(?!.*used)/i, process.env.PIXELLAB_FREE_PATH),
-    paid: findNumber(raw, /usd|credit|dollar/i, process.env.PIXELLAB_PAID_PATH),
+    // The daily bonus is spent only once the trial generations are used up.
+    free: trial === 0 ? (num('generations_today') ?? 0) : trial,
+    paid: num('credits'),
+    plan: raw.match(/^subscription: (.+)$/m)?.[1]?.trim() ?? 'unknown',
   }
 }
 
 function checkBalance(b: Balance, nextCost: number) {
-  if (b.free === undefined) {
-    throw new Stop(
-      'Could not read free generations from GET /balance. Raw answer:\n' + JSON.stringify(b.raw, null, 2) +
-      '\nSet PIXELLAB_FREE_PATH (and PIXELLAB_PAID_PATH) to the right dotted paths and run again.',
-    )
-  }
-  if ((b.paid ?? 0) > 0) {
+  if (b.free === undefined || b.paid === undefined) throw new Stop('Could not read the balance. Raw answer:\n' + b.raw)
+  if (b.paid > 0) {
     throw new Stop(`Your account shows a paid balance (${b.paid}). This script runs only on free generations. Stopped.`)
+  }
+  if (b.plan !== 'trial') {
+    throw new Stop(`Your plan is "${b.plan}", not "trial". This script runs only on free generations. Stopped.`)
   }
   if (b.free < nextCost) {
     throw new Stop(`Free generations left: ${b.free}. Next step needs ${nextCost}. Stopped; run again when more free generations are available.`)
@@ -221,19 +251,18 @@ function steps(spec: ArtSpec): Step[] {
     submitted: (s) => !!s.pending?.character,
     run: async (s) => {
       if (!s.pending?.character) {
-        const r = await api('POST', '/create-character-v3', {
+        const r = await mcp('create_character', {
           name: spec.id,
           description: `${spec.description}, ${SHARED_STYLE}`,
-          image_size: { width: spec.size, height: spec.size },
+          size: spec.size,
           view: 'side',
         })
-        if (!r?.character_id) throw new Stop(`No character_id in the answer: ${JSON.stringify(r).slice(0, 300)}`)
-        s.pending = { ...s.pending, character: r.character_id }
+        s.pending = { ...s.pending, character: readId(r, 'id') }
         saveState(spec.id, s)
       }
       const id = s.pending!.character!
       await poll(`Character ${id}`, async () => {
-        const c = await api('GET', `/characters/${id}`)
+        const c = await api(`/characters/${id}`)
         if (c.status === 'failed') {
           delete s.pending!.character
           saveState(spec.id, s)
@@ -242,7 +271,7 @@ function steps(spec: ArtSpec): Step[] {
         return c.status === 'completed' ? true : undefined
       })
       // The zip comes from the API host; rotation_urls point to a separate file host.
-      const east = unzipFile(await request('GET', `/characters/${id}/zip`), /(^|\/)rotations\/east\.png$/)
+      const east = unzipFile(await request(`/characters/${id}/zip`), /(^|\/)rotations\/east\.png$/)
       if (!east) throw new Stop(`No east image in the export of character ${id}.`)
       const rel = 'Idle/rotations/east.png'
       writePng(rel, spec.id, east)
@@ -258,14 +287,13 @@ function steps(spec: ArtSpec): Step[] {
     run: async (s) => {
       if (!s.pending?.clips?.[c.name]) {
         const first = readFileSync(join(SPRITES, spec.id, s.still!)).toString('base64')
-        const job = await api('POST', '/animate-with-text-v3', {
-          first_frame: { type: 'base64', base64: first, format: 'png' },
+        const r = await mcp('animate_image', {
+          first_frame_url: `data:image/png;base64,${first}`,
           action: c.action,
           frame_count: c.frames,
           no_background: true,
         })
-        if (!job?.background_job_id) throw new Stop(`No background_job_id in the answer: ${JSON.stringify(job).slice(0, 300)}`)
-        s.pending = { ...s.pending, clips: { ...s.pending?.clips, [c.name]: job.background_job_id } }
+        s.pending = { ...s.pending, clips: { ...s.pending?.clips, [c.name]: readId(r, 'job_id') } }
         saveState(spec.id, s)
       }
       const id = s.pending!.clips![c.name]!
@@ -276,7 +304,7 @@ function steps(spec: ArtSpec): Step[] {
       const imgs = await poll<unknown[]>(`Job ${id}`, async () => {
         let j: any
         try {
-          j = await api('GET', `/background-jobs/${id}`)
+          j = await api(`/background-jobs/${id}`)
         } catch (e) {
           if (!(e instanceof HttpError) || e.status !== 404) throw e
           forget()
@@ -311,8 +339,8 @@ function pickSpecs(): ArtSpec[] {
 
 async function cmdBalance() {
   const b = await readBalance()
-  console.log(JSON.stringify(b.raw, null, 2))
-  console.log(`\nRead as: free generations = ${b.free ?? '?'}, paid balance = ${b.paid ?? '?'}`)
+  console.log(b.raw)
+  console.log(`\nRead as: free generations = ${b.free ?? '?'}, paid balance = ${b.paid ?? '?'}, plan = ${b.plan}`)
 }
 
 function cmdPlan() {
@@ -351,6 +379,11 @@ async function cmdRun() {
     writeMetadata(spec, s)
     log(`${st.label}: used ${used} free generation(s), ${after.free} left`)
     if ((after.paid ?? 0) !== (before.paid ?? 0)) throw new Stop(`Paid balance changed (${before.paid} → ${after.paid}). Aborted.`)
+    if (Object.keys(s.clips).length === 0) {
+      console.log(`\nCheck src/assets/sprites/${spec.id}/${s.still}: is the weapon in hand and the face in profile?`)
+      console.log('Replace the file if it needs a fix, then run again to make the clips from it.')
+      return
+    }
   }
   console.log(`\n${spec.id} is complete. Next: add  ${spec.id}: { id: '${spec.id}' }  to ART in src/render/art.ts,`)
   console.log(`and '${spec.id}' to ALL in anim-preview.html, then check the clips at /anim-preview.html.`)

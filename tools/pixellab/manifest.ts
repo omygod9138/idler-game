@@ -23,7 +23,7 @@ export interface ArtSpec {
 
 /**
  * Same look as the warrior, mage and archer exports (64x64, side view, black outline).
- * No direction here: create-character-v3 draws a south-facing sprite first, then rotates it to east.
+ * No direction here: the v3 mode draws a south-facing sprite first, then rotates it to east.
  */
 export const SHARED_STYLE =
   'chibi, 3 heads tall, full body, centered, feet on the bottom of the canvas, ' +
@@ -46,7 +46,14 @@ export const ART: ArtSpec[] = [
     clips: [
       { name: 'idle', action: 'idle breathing, robe sways slightly, staff glow pulses', frames: 8 },
       { name: 'walk', action: 'walk forward at a calm pace, staff swings with each step', frames: 8 },
-      { name: 'cast_heal', action: 'raise the staff, a soft golden light flares from the charm, then lower it', frames: 8 },
+      {
+        name: 'cast_heal',
+        // "raise the staff" makes it swing behind the head, so the staff stays upright here
+        action:
+          'leans back slightly, then thrusts the upright staff a little forward; the charm at the top flares with a bright ' +
+          'golden glow, then the glow fades; the staff stays vertical in front and never crosses the face or head',
+        frames: 8,
+      },
       { name: 'death', action: 'drop to the knees, staff falls, collapse onto the ground', frames: 8 },
     ],
   },
