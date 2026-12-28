@@ -1,0 +1,75 @@
+{
+  "states": [
+    {
+      "character": {
+        "id": "ab6c87e3-78b7-4c20-9e7f-c210ea8f2588",
+        "name": "bishop",
+        "prompt": "norse high priestess bishop, stern noble face, long blonde braids, tall white and gold mitre hat, crimson red robe with wide gold trim, white fur-lined shoulder mantle, gold belt, tall golden staff topped with a large radiant sun disc held in the right hand, chibi, 3 heads tall, full body, centered, feet on the bottom of the canvas, single color black outline, basic shading, medium detail, transparent background, no text\n\nEast still: PixelLab v3 character, then a Pixen edit to put the staff in hand (job 2932c6e8-248d-4025-b6c2-076730cc24f5) and a black outline added around the sun disc by script. Animations are made from that still. By script: idle sun glow softened, one repeated flash frame removed from cast_smite.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "side"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "east": "Idle/rotations/east.png"
+        },
+        "animations": {
+          "idle": {
+            "east": [
+              "Idle/animations/idle/east/frame_000.png",
+              "Idle/animations/idle/east/frame_001.png",
+              "Idle/animations/idle/east/frame_002.png",
+              "Idle/animations/idle/east/frame_003.png",
+              "Idle/animations/idle/east/frame_004.png",
+              "Idle/animations/idle/east/frame_005.png",
+              "Idle/animations/idle/east/frame_006.png",
+              "Idle/animations/idle/east/frame_007.png"
+            ]
+          },
+          "walk": {
+            "east": [
+              "Idle/animations/walk/east/frame_000.png",
+              "Idle/animations/walk/east/frame_001.png",
+              "Idle/animations/walk/east/frame_002.png",
+              "Idle/animations/walk/east/frame_003.png",
+              "Idle/animations/walk/east/frame_004.png",
+              "Idle/animations/walk/east/frame_005.png",
+              "Idle/animations/walk/east/frame_006.png",
+              "Idle/animations/walk/east/frame_007.png"
+            ]
+          },
+          "cast_smite": {
+            "east": [
+              "Idle/animations/cast_smite/east/frame_000.png",
+              "Idle/animations/cast_smite/east/frame_001.png",
+              "Idle/animations/cast_smite/east/frame_002.png",
+              "Idle/animations/cast_smite/east/frame_003.png",
+              "Idle/animations/cast_smite/east/frame_004.png",
+              "Idle/animations/cast_smite/east/frame_005.png",
+              "Idle/animations/cast_smite/east/frame_006.png",
+              "Idle/animations/cast_smite/east/frame_007.png"
+            ]
+          },
+          "death": {
+            "east": [
+              "Idle/animations/death/east/frame_000.png",
+              "Idle/animations/death/east/frame_001.png",
+              "Idle/animations/death/east/frame_002.png",
+              "Idle/animations/death/east/frame_003.png",
+              "Idle/animations/death/east/frame_004.png",
+              "Idle/animations/death/east/frame_005.png",
+              "Idle/animations/death/east/frame_006.png",
+              "Idle/animations/death/east/frame_007.png",
+              "Idle/animations/death/east/frame_008.png"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
