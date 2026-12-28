@@ -4,6 +4,7 @@ import { LANE_WIDTH } from '@/engine/battle'
 import { OUTPOSTS } from '@/engine/data/world'
 import { drawDigits, getSprite } from './sprites'
 import { art, clipTicks, type Anim, type ArtSet, type Clip } from './art'
+import { spread } from './spacing'
 
 /** Lane size in world units; the canvas draws RES device pixels per unit so 64px art stays ~1:1. */
 export const LANE_H = 80
@@ -22,10 +23,15 @@ interface Slash { x: number; y: number; dir: 1 | -1; r: number; t: number; ttl: 
 interface Spark { x: number; y: number; dir: 1 | -1; t: number; ttl: number; big: boolean; rays: { a: number; len: number }[] }
 /** Work held back until an attack clip reaches its hit frame. */
 interface Later { t: number; run: () => void }
-interface UnitFx { anim: Anim; clip?: Clip; t: number; fps: number; hurt: number; flashCd: number; lastX: number; deathT: number; moveT: number }
+interface UnitFx {
+  /** where the unit is drawn; differs from the sim's x when units of one side share a spot */
+  x: number
+  anim: Anim; clip?: Clip; t: number; fps: number; hurt: number; flashCd: number; lastX: number; deathT: number; moveT: number }
 
 /** Keep walking this long after the last position change: the sim moves units at 10 Hz, the renderer draws at ~60 Hz. */
 const WALK_HOLD = 0.2
+/** World units per second a drawn unit moves to its place (faster when far behind). */
+const SLIDE_SPEED = 70
 
 interface LaneFx {
   battle: BattleState | null
@@ -40,6 +46,8 @@ interface LaneFx {
   /** seconds of hit shake left */
   shake: number
   fx: Map<number, UnitFx>
+  /** uids front to back, per side */
+  order: { ally: number[]; enemy: number[] }
   scroll: number
 }
 
@@ -90,14 +98,16 @@ export class Renderer {
     c.imageSmoothingEnabled = false
     for (let i = 0; i < laneCount; i++) {
       const lane = state.lanes[i]!
-      const fx = (this.lanes[i] ??= { battle: null, after: 0, floaters: [], projectiles: [], bursts: [], slashes: [], sparks: [], later: [], shake: 0, fx: new Map(), scroll: 0 })
+      const fx = (this.lanes[i] ??= { battle: null, after: 0, floaters: [], projectiles: [], bursts: [], slashes: [], sparks: [], later: [], shake: 0, fx: new Map(), order: { ally: [], enemy: [] }, scroll: 0 })
       if (lane.battle && fx.battle !== lane.battle) {
         fx.battle = lane.battle; fx.after = 0; fx.fx.clear(); fx.projectiles = []; fx.bursts = []
         fx.slashes = []; fx.sparks = []; fx.later = []; fx.shake = 0
+        fx.order = { ally: [], enemy: [] }
       } else if (!lane.battle && fx.battle) {
         fx.after += dt
         if (fx.after > AFTERMATH || !lane.squad.length) { fx.battle = null; fx.fx.clear() }
       }
+      this.layout(fx, dt)
       this.consumeEvents(fx)
       c.save()
       c.scale(RES, RES)
@@ -114,6 +124,28 @@ export class Renderer {
     }
   }
 
+  /** Move each living unit's drawn position towards its own place in the line. The dead stay where they fell. */
+  private layout(fx: LaneFx, dt: number) {
+    if (!fx.battle) return
+    for (const side of ['ally', 'enemy'] as const) {
+      const flip = (x: number) => (side === 'ally' ? x : LANE_WIDTH - x)
+      const units = fx.battle.units.filter((u) => u.alive && u.side === side)
+      const place = spread(
+        units.map((u) => ({ uid: u.uid, at: flip(u.x), width: this.width(u.classId), front: getClass(u.classId).row === 'front' })),
+        fx.order[side],
+      )
+      for (const u of units) {
+        const x = flip(place.get(u.uid)!)
+        const isNew = !fx.fx.has(u.uid)
+        const f = this.unitFx(fx, u)
+        if (isNew) { f.x = f.lastX = x; continue }
+        const d = x - f.x
+        const step = Math.max(SLIDE_SPEED, Math.abs(d) * 8) * dt
+        f.x = Math.abs(d) <= step ? x : f.x + Math.sign(d) * step
+      }
+    }
+  }
+
   // ---------- events → effects ----------
 
   private consumeEvents(fx: LaneFx) {
@@ -122,6 +154,7 @@ export class Renderer {
     const byId = new Map(b.units.map((u) => [u.uid, u]))
     // target uid → delay until the swing aimed at it lands (melee clips with a hit frame)
     const landing = new Map<number, number>()
+    const px = (u: Combatant) => this.unitFx(fx, u).x
     const at = (uid: number, run: () => void) => {
       const t = landing.get(uid)
       if (t) fx.later.push({ t, run })
@@ -133,7 +166,7 @@ export class Renderer {
           const s = byId.get(e.src), d = byId.get(e.dst)
           if (!s || !d) break
           const sf = this.play(fx, s, 'attack')
-          if (e.ranged) fx.projectiles.push({ x0: s.x, x1: d.x, y: this.midY(s), t: 0, ttl: 0.22, color: projColor(s.classId) })
+          if (e.ranged) fx.projectiles.push({ x0: px(s), x1: px(d), y: this.midY(s), t: 0, ttl: 0.22, color: projColor(s.classId) })
           else if (sf.clip?.hit !== undefined) {
             const t = clipTicks(sf.clip, sf.clip.hit) / sf.fps
             landing.set(d.uid, t)
@@ -150,21 +183,21 @@ export class Renderer {
             // short flash with a cooldown: at high hit rates a unit would otherwise stay white
             if (uf.flashCd <= 0) { uf.hurt = 0.06; uf.flashCd = 0.3 }
             if (fx.floaters.length > 10) fx.floaters.shift()
-            fx.floaters.push({ x: d.x + rnd(-6, 6), y: this.topY(d) - 6 - rnd(0, 4), text: `${e.amount}${e.crit ? '!' : ''}`, color: e.crit ? '#ffd54a' : d.side === 'ally' ? '#ff6a6a' : '#ffffff', t: 0, ttl: 0.6 })
+            fx.floaters.push({ x: px(d) + rnd(-6, 6), y: this.topY(d) - 6 - rnd(0, 4), text: `${e.amount}${e.crit ? '!' : ''}`, color: e.crit ? '#ffd54a' : d.side === 'ally' ? '#ff6a6a' : '#ffffff', t: 0, ttl: 0.6 })
             if (e.crit) for (const sp of fx.sparks) if (sp.t === 0) sp.big = true
           })
           break
         }
         case 'heal': {
           const d = byId.get(e.dst)
-          if (d) fx.floaters.push({ x: d.x, y: this.topY(d) - 6, text: `+${e.amount}`, color: '#7cff8a', t: 0, ttl: 0.9 })
+          if (d) fx.floaters.push({ x: px(d), y: this.topY(d) - 6, text: `+${e.amount}`, color: '#7cff8a', t: 0, ttl: 0.9 })
           break
         }
         case 'skill': {
           const s = byId.get(e.src)
           if (s) this.play(fx, s, 'attack', SKILL_CLIP[e.kind])
           const color = { cleave: '#ffffff', fireball: '#ff6a3d', heal: '#7cff8a', volley: '#ffd54a', guard: '#4fa3ff', smite: '#fff6a0' }[e.kind]
-          fx.bursts.push({ x: e.kind === 'heal' || e.kind === 'guard' ? (s?.x ?? e.x) : e.x, r: e.area ?? 14, t: 0, ttl: 0.45, color, label: e.name })
+          fx.bursts.push({ x: e.kind === 'heal' || e.kind === 'guard' ? (s ? px(s) : e.x) : e.x, r: e.area ?? 14, t: 0, ttl: 0.45, color, label: e.name })
           break
         }
         case 'death': {
@@ -178,18 +211,19 @@ export class Renderer {
 
   private unitFx(fx: LaneFx, u: Combatant): UnitFx {
     let f = fx.fx.get(u.uid)
-    if (!f) { f = { anim: 'idle', t: Math.random(), fps: FPS, hurt: 0, flashCd: 0, lastX: u.x, deathT: 0, moveT: 0 }; fx.fx.set(u.uid, f) }
+    if (!f) { f = { x: u.x, anim: 'idle', t: Math.random(), fps: FPS, hurt: 0, flashCd: 0, lastX: u.x, deathT: 0, moveT: 0 }; fx.fx.set(u.uid, f) }
     return f
   }
 
   /** Swing lands: smear on the attacker, spark + shake on the target. */
   private slash(fx: LaneFx, s: Combatant, d: Combatant) {
-    const dir = d.x >= s.x ? 1 : -1
+    const sx = this.unitFx(fx, s).x, dx = this.unitFx(fx, d).x
+    const dir = dx >= sx ? 1 : -1
     const h = this.height(s.classId)
-    fx.slashes.push({ x: s.x + dir * h * 0.1, y: this.feetY(s) - h * 0.52, dir, r: h * 0.5, t: 0, ttl: 0.24 })
+    fx.slashes.push({ x: sx + dir * h * 0.1, y: this.feetY(s) - h * 0.52, dir, r: h * 0.5, t: 0, ttl: 0.24 })
     // spray mostly away from the attacker, a few strays back
     const rays = Array.from({ length: 11 }, (_, i) => ({ a: i < 8 ? rnd(-1.2, 1.0) : rnd(2.2, 4.0), len: rnd(5, 11) }))
-    fx.sparks.push({ x: d.x - dir * this.height(d.classId) * 0.18, y: this.midY(d), dir, t: 0, ttl: 0.3, big: false, rays })
+    fx.sparks.push({ x: dx - dir * this.height(d.classId) * 0.18, y: this.midY(d), dir, t: 0, ttl: 0.3, big: false, rays })
     fx.shake = Math.max(fx.shake, 0.1)
   }
 
@@ -212,6 +246,10 @@ export class Renderer {
   private height(classId: string) {
     const a = art(classId)
     return a ? a.visible * a.scale : 20
+  }
+  private width(classId: string) {
+    const a = art(classId)
+    return a ? a.width * a.scale : 20
   }
   private topY(u: Combatant) { return this.feetY(u) - this.height(u.classId) }
   private midY(u: Combatant) { return this.feetY(u) - this.height(u.classId) * 0.55 }
@@ -288,20 +326,20 @@ export class Renderer {
         if (!f.clip || f.t >= clipTicks(f.clip) / f.fps) { f.anim = 'idle'; f.clip = undefined; f.fps = FPS }
       }
       // Positions only change on sim ticks, so most drawn frames see no movement: hold the walk briefly.
-      f.moveT = Math.abs(u.x - f.lastX) > 0.01 ? WALK_HOLD : Math.max(0, f.moveT - dt)
+      f.moveT = Math.abs(f.x - f.lastX) > 0.01 ? WALK_HOLD : Math.max(0, f.moveT - dt)
       if (shown && f.anim !== 'attack' && f.anim !== 'death') {
         const want: Anim = f.moveT > 0 && !b.over && u.alive ? 'walk' : 'idle'
         if (f.anim !== want) { f.anim = want; f.clip = a?.anims[want] }
       }
-      f.lastX = u.x
+      f.lastX = f.x
 
       if (a) {
         const clip = f.clip ?? (shown ? a.still : a.anims.death ?? a.still)
         const loop = f.anim === 'idle' || f.anim === 'walk'
-        this.drawClip(a, clip, frameAt(clip, f.t, loop, f.fps), u.x, fy, flip, f.hurt > 0)
-      } else this.drawFallback(u.classId, u.x, fy, flip, f.hurt > 0)
+        this.drawClip(a, clip, frameAt(clip, f.t, loop, f.fps), f.x, fy, flip, f.hurt > 0)
+      } else this.drawFallback(u.classId, f.x, fy, flip, f.hurt > 0)
       c.globalAlpha = 1
-      if (shown) this.bars(u, this.topY(u) - 4)
+      if (shown) this.bars(u, f.x, this.topY(u) - 4)
     }
     fx.slashes = fx.slashes.filter((p) => (p.t += dt) < p.ttl)
     for (const p of fx.slashes) this.drawSlash(p)
@@ -421,9 +459,9 @@ export class Renderer {
     this.ctx.drawImage(flash ? spr.flash : spr.normal, Math.round(x - 10), feet - 20, 20, 20)
   }
 
-  private bars(u: Combatant, y: number) {
+  private bars(u: Combatant, ux: number, y: number) {
     const c = this.ctx
-    const x = Math.round(u.x - 7)
+    const x = Math.round(ux - 7)
     y = Math.round(y)
     c.fillStyle = '#1a1424'
     c.fillRect(x - 1, y - 1, 16, u.side === 'ally' ? 5 : 4)
