@@ -1,0 +1,89 @@
+{
+  "states": [
+    {
+      "character": {
+        "id": "38d7873c-998c-4dba-96f6-623a7e6f3c39",
+        "name": "knight",
+        "prompt": "heavily armored norse knight guardian, polished silver steel full plate armor, closed steel great helm with narrow visor slit and tall royal blue feather plume, royal blue tabard with silver trim, short royal blue cape, large tall blue kite shield with silver rim and silver wolf emblem held in the left hand, broad steel longsword held in the right hand, chibi, 3 heads tall, full body, centered, feet on the bottom of the canvas, single color black outline, basic shading, medium detail, transparent background, no text\n\nEast still: PixelLab v3 character, unchanged. Animations are made from that still; attack_thrust, shield-bash and death on an 80x80 canvas. attack_thrust ends on a strike pose made with a Pixen edit.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "side"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "east": "Idle/rotations/east.png"
+        },
+        "animations": {
+          "idle": {
+            "east": [
+              "Idle/animations/idle/east/frame_000.png",
+              "Idle/animations/idle/east/frame_001.png",
+              "Idle/animations/idle/east/frame_002.png",
+              "Idle/animations/idle/east/frame_003.png",
+              "Idle/animations/idle/east/frame_004.png",
+              "Idle/animations/idle/east/frame_005.png",
+              "Idle/animations/idle/east/frame_006.png",
+              "Idle/animations/idle/east/frame_007.png"
+            ]
+          },
+          "walk": {
+            "east": [
+              "Idle/animations/walk/east/frame_000.png",
+              "Idle/animations/walk/east/frame_001.png",
+              "Idle/animations/walk/east/frame_002.png",
+              "Idle/animations/walk/east/frame_003.png",
+              "Idle/animations/walk/east/frame_004.png",
+              "Idle/animations/walk/east/frame_005.png",
+              "Idle/animations/walk/east/frame_006.png",
+              "Idle/animations/walk/east/frame_007.png"
+            ]
+          },
+          "attack_thrust": {
+            "east": [
+              "Idle/animations/attack_thrust/east/frame_000.png",
+              "Idle/animations/attack_thrust/east/frame_001.png",
+              "Idle/animations/attack_thrust/east/frame_002.png",
+              "Idle/animations/attack_thrust/east/frame_003.png",
+              "Idle/animations/attack_thrust/east/frame_004.png",
+              "Idle/animations/attack_thrust/east/frame_005.png",
+              "Idle/animations/attack_thrust/east/frame_006.png",
+              "Idle/animations/attack_thrust/east/frame_007.png",
+              "Idle/animations/attack_thrust/east/frame_008.png"
+            ]
+          },
+          "shield-bash": {
+            "east": [
+              "Idle/animations/shield-bash/east/frame_000.png",
+              "Idle/animations/shield-bash/east/frame_001.png",
+              "Idle/animations/shield-bash/east/frame_002.png",
+              "Idle/animations/shield-bash/east/frame_003.png",
+              "Idle/animations/shield-bash/east/frame_004.png",
+              "Idle/animations/shield-bash/east/frame_005.png",
+              "Idle/animations/shield-bash/east/frame_006.png",
+              "Idle/animations/shield-bash/east/frame_007.png",
+              "Idle/animations/shield-bash/east/frame_008.png"
+            ]
+          },
+          "death": {
+            "east": [
+              "Idle/animations/death/east/frame_000.png",
+              "Idle/animations/death/east/frame_001.png",
+              "Idle/animations/death/east/frame_002.png",
+              "Idle/animations/death/east/frame_003.png",
+              "Idle/animations/death/east/frame_004.png",
+              "Idle/animations/death/east/frame_005.png",
+              "Idle/animations/death/east/frame_006.png",
+              "Idle/animations/death/east/frame_007.png",
+              "Idle/animations/death/east/frame_008.png"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

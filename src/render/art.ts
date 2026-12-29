@@ -48,7 +48,7 @@ const pngs = import.meta.glob<string>(
 /** Which art each class uses. `hue` rotates saturated, non-skin colours (degrees). */
 export const ART: Record<string, { id: string; hue?: number }> = {
   warrior: { id: 'warrior' },
-  knight: { id: 'warrior', hue: 200 },
+  knight: { id: 'knight' },
   mage: { id: 'mage' },
   wizard: { id: 'mage', hue: 70 },
   priest: { id: 'priest' },
@@ -75,10 +75,14 @@ const TUNING: { art: string; clip: RegExp; frames?: number[]; hold: number[]; hi
   // Overhead slash. Source frame 1 has a doubled sword, so it is skipped. Quick lift, long hold at the
   // top (anticipation), one-tick snap down covered by the smear, hit-stop on contact, slow settle.
   { art: 'warrior', clip: /overhead/i, frames: [0, 2, 3, 4, 5, 6, 7, 8], hold: [1, 0.8, 0.8, 3, 2.2, 1.4, 1.2, 1.2], hit: 4, vfx: 'slash', role: 'attack' },
+  // Sword thrust. The source ends on the strike pose; frames 6 and 1 again bring him back to the guard stance.
+  { art: 'knight', clip: /thrust/i, frames: [1, 3, 4, 5, 6, 7, 8, 6, 1], hold: [0.6, 0.8, 1, 1.4, 0.6, 1, 2.2, 0.8, 0.8], hit: 5, role: 'attack' },
 ]
 
 /** On-screen height in world units (lane art is drawn at 2 canvas px per world unit). */
 const HERO_HEIGHT = 28
+/** Heroes whose height includes a plume, so the body matches the others. */
+const TALL_HERO: Record<string, number> = { knight: 32 }
 const MOB_HEIGHT: Record<string, number> = {
   slime: 14, wolf: 17, skeleton: 27, orc: 32, wraith: 30, troll: 37, draugr: 36, drake: 42, jotunn: 46,
 }
@@ -216,7 +220,7 @@ function buildSet(classId: string, raw: RawSet, hue?: number): ArtSet {
   const still = makeClip(tint(raw.still))
   const { top, bottom } = bounds(still.frames[0]!)
   const visible = bottom + 1 - top
-  return { still, anims, extra, visible, width: opaqueWidth(still.frames[0]!), scale: (MOB_HEIGHT[id] ?? HERO_HEIGHT) / visible }
+  return { still, anims, extra, visible, width: opaqueWidth(still.frames[0]!), scale: (MOB_HEIGHT[id] ?? TALL_HERO[id] ?? HERO_HEIGHT) / visible }
 }
 
 let loading: Promise<void> | null = null
