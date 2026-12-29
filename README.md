@@ -74,7 +74,8 @@ Design rules for refactoring:
 
 | Class / mob | Art | Notes |
 |---|---|---|
-| Warrior / Knight | `warrior` | Knight = hue shift; Cleave plays `heavy-strike`, Shield Wall plays `shield-bash` |
+| Warrior | `warrior` | Cleave plays `heavy-strike` |
+| Knight | `knight` | attack plays `attack_thrust`, Shield Wall plays `shield-bash` |
 | Mage / Wizard | `mage` | Wizard = hue shift |
 | Priest | `priest` | attack and Heal both play `cast_heal` |
 | Bishop | `bishop` | attack and Holy Smite both play `cast_smite` |
