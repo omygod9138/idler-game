@@ -50,7 +50,7 @@ export const ART: Record<string, { id: string; hue?: number }> = {
   warrior: { id: 'warrior' },
   knight: { id: 'knight' },
   mage: { id: 'mage' },
-  wizard: { id: 'mage', hue: 70 },
+  wizard: { id: 'wizard' },
   priest: { id: 'priest' },
   bishop: { id: 'bishop' },
   archer: { id: 'ranger' },
@@ -81,8 +81,8 @@ const TUNING: { art: string; clip: RegExp; frames?: number[]; hold: number[]; hi
 
 /** On-screen height in world units (lane art is drawn at 2 canvas px per world unit). */
 const HERO_HEIGHT = 28
-/** Heroes whose height includes a plume, so the body matches the others. */
-const TALL_HERO: Record<string, number> = { knight: 32 }
+/** Heroes whose height includes a plume or a tall staff, so the body matches the others. */
+const TALL_HERO: Record<string, number> = { knight: 32, wizard: 33 }
 const MOB_HEIGHT: Record<string, number> = {
   slime: 14, wolf: 17, skeleton: 27, orc: 32, wraith: 30, troll: 37, draugr: 36, drake: 42, jotunn: 46,
 }
