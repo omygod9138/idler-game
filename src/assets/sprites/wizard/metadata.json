@@ -1,0 +1,75 @@
+{
+  "states": [
+    {
+      "character": {
+        "id": "a3548d57-6236-43c1-8b5f-f28be0083d7e",
+        "name": "wizard",
+        "prompt": "old norse archwizard, very long white beard, bushy eyebrows, tall pointed wide-brimmed deep purple wizard hat with gold band, long deep purple robe with gold star trim, gold belt with small spell book, dark gnarled wooden staff topped with a glowing crimson red meteor crystal held in the right hand, chibi, 3 heads tall, full body, centered, feet on the bottom of the canvas, single color black outline, basic shading, medium detail, transparent background, no text\n\nEast still: PixelLab v3 character on an 80x80 canvas, then a Pixen edit to put the staff in front. Animations are made from that still. One death frame with a doubled staff is removed.",
+        "size": {
+          "width": 80,
+          "height": 80
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "side"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "east": "Idle/rotations/east.png"
+        },
+        "animations": {
+          "idle": {
+            "east": [
+              "Idle/animations/idle/east/frame_000.png",
+              "Idle/animations/idle/east/frame_001.png",
+              "Idle/animations/idle/east/frame_002.png",
+              "Idle/animations/idle/east/frame_003.png",
+              "Idle/animations/idle/east/frame_004.png",
+              "Idle/animations/idle/east/frame_005.png",
+              "Idle/animations/idle/east/frame_006.png",
+              "Idle/animations/idle/east/frame_007.png"
+            ]
+          },
+          "walk": {
+            "east": [
+              "Idle/animations/walk/east/frame_000.png",
+              "Idle/animations/walk/east/frame_001.png",
+              "Idle/animations/walk/east/frame_002.png",
+              "Idle/animations/walk/east/frame_003.png",
+              "Idle/animations/walk/east/frame_004.png",
+              "Idle/animations/walk/east/frame_005.png",
+              "Idle/animations/walk/east/frame_006.png",
+              "Idle/animations/walk/east/frame_007.png"
+            ]
+          },
+          "cast_meteor": {
+            "east": [
+              "Idle/animations/cast_meteor/east/frame_000.png",
+              "Idle/animations/cast_meteor/east/frame_001.png",
+              "Idle/animations/cast_meteor/east/frame_002.png",
+              "Idle/animations/cast_meteor/east/frame_003.png",
+              "Idle/animations/cast_meteor/east/frame_004.png",
+              "Idle/animations/cast_meteor/east/frame_005.png",
+              "Idle/animations/cast_meteor/east/frame_006.png",
+              "Idle/animations/cast_meteor/east/frame_007.png",
+              "Idle/animations/cast_meteor/east/frame_008.png"
+            ]
+          },
+          "death": {
+            "east": [
+              "Idle/animations/death/east/frame_000.png",
+              "Idle/animations/death/east/frame_001.png",
+              "Idle/animations/death/east/frame_002.png",
+              "Idle/animations/death/east/frame_003.png",
+              "Idle/animations/death/east/frame_004.png",
+              "Idle/animations/death/east/frame_005.png",
+              "Idle/animations/death/east/frame_006.png",
+              "Idle/animations/death/east/frame_007.png"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
