@@ -1,0 +1,51 @@
+{
+  "states": [
+    {
+      "character": {
+        "id": "e1beb285-5431-4d56-bd26-e74a82a2f4cf",
+        "name": "huntmaster",
+        "prompt": "norse master huntsman ranger, grey wolf head pelt worn as a hood with wolf ears on top, grey wolf fur mantle over the shoulders, braided blond beard, dark teal leather armor with bone buttons, brown leather belt, fur boots, quiver with white feathered arrows on the back, holding a large ornate pale bone longbow upright in the front hand, chibi, 3 heads tall, full body, centered, feet on the bottom of the canvas, single color black outline, basic shading, medium detail, transparent background, no text\n\nEast still: PixelLab v3 character on an 80x80 canvas, then a Pixen edit to put the bow in front, then the bow moved 5 px forward by script so the string clears the face. Animations are made from that still.",
+        "size": {
+          "width": 80,
+          "height": 80
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "side"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "east": "Idle/rotations/east.png"
+        },
+        "animations": {
+          "idle": {
+            "east": [
+              "Idle/animations/idle/east/frame_000.png",
+              "Idle/animations/idle/east/frame_001.png",
+              "Idle/animations/idle/east/frame_002.png",
+              "Idle/animations/idle/east/frame_003.png",
+              "Idle/animations/idle/east/frame_004.png",
+              "Idle/animations/idle/east/frame_005.png",
+              "Idle/animations/idle/east/frame_006.png",
+              "Idle/animations/idle/east/frame_007.png"
+            ]
+          },
+          "shoot_arrow": {
+            "east": [
+              "Idle/animations/shoot_arrow/east/frame_000.png",
+              "Idle/animations/shoot_arrow/east/frame_001.png",
+              "Idle/animations/shoot_arrow/east/frame_002.png",
+              "Idle/animations/shoot_arrow/east/frame_003.png",
+              "Idle/animations/shoot_arrow/east/frame_004.png",
+              "Idle/animations/shoot_arrow/east/frame_005.png",
+              "Idle/animations/shoot_arrow/east/frame_006.png",
+              "Idle/animations/shoot_arrow/east/frame_007.png",
+              "Idle/animations/shoot_arrow/east/frame_008.png"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
