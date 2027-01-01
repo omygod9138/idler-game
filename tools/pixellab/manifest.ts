@@ -31,10 +31,10 @@ export const SHARED_STYLE =
 
 /**
  * Estimated generations per call at 64px. create-character-v3 from text = 1 + ceil(64*64*8 / 65536) = 2
- * (PixelLab API docs, Dec 2026); v3 text animation, 8 frames = 1 (MCP docs, Dec 2026).
+ * (PixelLab API docs, Dec 2026); 8-frame clip = 2 (MCP docs and real charge, 1 Jan 2027; it was 1 before).
  * The script logs the real balance change after every call, so correct these after the first run.
  */
-export const COST = { createCharacter: 2, animate: 1 } as const
+export const COST = { createCharacter: 2, animate: 2 } as const
 
 export const ART: ArtSpec[] = [
   {
