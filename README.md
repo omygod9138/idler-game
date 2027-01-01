@@ -102,7 +102,7 @@ npm run art -- run --id priest    # generate; stops by itself, see below
   After every call the balance is read again and the run aborts if the paid balance moved.
 - **Check the still**: the first run stops after the east still. Replace the file if it needs a fix (for example a missing weapon), then run again for the clips.
 - **Resume**: progress and submitted job ids are saved in `tools/pixellab/.state/<id>.json`; run again when free generations are available. A job that was already submitted is collected, not paid for again. `spend.log` there records real usage per step.
-- **Cost**: about 6 generations per unit at 64px (character 2, four clips 1 each).
+- **Cost**: about 10 generations per unit at 64px (character 2, four clips 2 each).
 - **Behind an HTTP proxy** (for example a Claude Code cloud session): set `NODE_USE_ENV_PROXY=1` (Node 22.21+).
 - **After a unit is done**: add `<id>: { id: '<id>' }` to `ART` in `render/art.ts` and the id to `ALL` in `anim-preview.html`.
 
