@@ -80,7 +80,8 @@ Design rules for refactoring:
 | Wizard | `wizard` | attack and Meteor both play `cast_meteor` |
 | Priest | `priest` | attack and Heal both play `cast_heal` |
 | Bishop | `bishop` | attack and Holy Smite both play `cast_smite` |
-| Archer / Ranger | `ranger` | Ranger = hue shift |
+| Archer | `ranger` | |
+| Ranger | `huntmaster` | attack and Arrow Rain both play `shoot_arrow` |
 | Monsters | slime, wolf, orc, skeleton, wraith, troll; elites draugr, jotunn, drake | |
 
 New art: drop a PixelLab export into `src/assets/sprites/<id>/` and add `classId → { id, hue? }` in `render/art.ts`.
